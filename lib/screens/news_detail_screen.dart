@@ -1,105 +1,58 @@
 import 'package:flutter/material.dart';
+import '../ui/app_ui.dart';
 import '../widgets/bookmark_button.dart';
 
 class NewsDetailScreen extends StatelessWidget {
-  final Map news;
+  final Map<String, dynamic> news;
   const NewsDetailScreen({super.key, required this.news});
 
   @override
   Widget build(BuildContext context) {
+    final img = (news["image"] ??
+            news["image_url"] ??
+            news["thumbnail"] ??
+            news["photo"] ??
+            "")
+        .toString();
+
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 0,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: BookmarkButton(news: news),
+        title: const Text("Detail"),
+        actions: [BookmarkButton(news: news)],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppUI.radius),
+            child: Image.network(
+              img.isNotEmpty ? img : "https://picsum.photos/seed/detail/900/450",
+              height: 240,
+              width: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                height: 240,
+                color: Colors.grey.shade200,
+                child: const Icon(Icons.image_not_supported, size: 64),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            (news["title"] ?? "No title").toString(),
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            (news["content"] ?? news["description"] ?? "No content").toString(),
+            style: const TextStyle(fontSize: 16, height: 1.55),
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Hero Image
-            if (news['image'] != null)
-              Image.network(
-                news['image'],
-                width: double.infinity,
-                height: 220,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
-                  height: 220,
-                  color: Colors.grey.shade200,
-                  child: const Icon(Icons.broken_image, size: 60, color: Colors.grey),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Category
-                  if (news['category'] != null)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.blue.shade50,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        news['category']['name'] ?? '',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.blue.shade700,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  // Title
-                  Text(
-                    news['title'] ?? 'No Title',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      height: 1.3,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  // Date
-                  if (news['created_at'] != null)
-                    Text(
-                      _formatDate(news['created_at']),
-                      style: TextStyle(
-                          fontSize: 13, color: Colors.grey.shade500),
-                    ),
-                  const SizedBox(height: 16),
-                  const Divider(),
-                  const SizedBox(height: 16),
-                  // Body
-                  Text(
-                    news['body'] ?? news['description'] ?? '',
-                    style: const TextStyle(fontSize: 15, height: 1.7),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
-  }
-
-  String _formatDate(String dateStr) {
-    try {
-      final dt = DateTime.parse(dateStr);
-      return '${dt.day}/${dt.month}/${dt.year}';
-    } catch (_) {
-      return '';
-    }
   }
 }

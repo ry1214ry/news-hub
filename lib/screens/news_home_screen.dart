@@ -1,206 +1,257 @@
-import 'dart:convert';
+import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+
+import '../core/api_service.dart';
+import '../ui/app_ui.dart';
 import '../widgets/news_card.dart';
 
 class NewsHomeScreen extends StatefulWidget {
   const NewsHomeScreen({super.key});
-
   @override
-  State createState() => _NewsHomeScreenState();
+  State<NewsHomeScreen> createState() => _NewsHomeScreenState();
 }
 
-class _NewsHomeScreenState extends State {
-  List _categories = [];
-  List _newsItems = [];
-  String? _selectedCategory = "All";
-  bool _isCategoryLoading = true;
-  bool _isNewsLoading = true;
-  final ScrollController _scrollController = ScrollController();
+class _NewsHomeScreenState extends State<NewsHomeScreen> {
+  List<Map<String, dynamic>> _categories = [];
+  List<Map<String, dynamic>> _news = [];
+  List<Map<String, dynamic>> _slides = [];
 
-  final List> _slideItems = [
-    {
-      "image":
-          "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQxgjmzezpwhJVUmCBKza9TmrKg2UqPs9YtXg&s",
-      "title": "Technology News",
-    },
-    {
-      "image":
-          "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQxgjmzezpwhJVUmCBKza9TmrKg2UqPs9YtXg&s",
-      "title": "Business News",
-    },
-    {
-      "image":
-          "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQxgjmzezpwhJVUmCBKza9TmrKg2UqPs9YtXg&s",
-      "title": "World News",
-    },
-  ];
+  bool _loadingCat = true;
+  bool _loadingNews = true;
+  bool _loadingSlides = true;
+
+  String _selectedCategory = "All";
+
+  int _currentSlide = 0;
+  late PageController _page;
+  Timer? _slideTimer;
 
   @override
   void initState() {
     super.initState();
-    _fetchCategories();
-    _fetchNews();
-  }
-
-  Future _fetchCategories() async {
-    try {
-      // Replace with your actual API endpoint
-      final response = await http.get(Uri.parse('YOUR_API_URL/categories'));
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        setState(() {
-          _categories = data['data'] ?? [];
-          _isCategoryLoading = false;
-        });
-      }
-    } catch (e) {
-      setState(() => _isCategoryLoading = false);
-    }
-  }
-
-  Future _fetchNews({String? categoryId}) async {
-    setState(() => _isNewsLoading = true);
-    try {
-      // Replace with your actual API endpoint
-      String url = 'YOUR_API_URL/news';
-      if (categoryId != null) url += '?category=$categoryId';
-      final response = await http.get(Uri.parse(url));
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        setState(() {
-          _newsItems = data['data'] ?? [];
-          _isNewsLoading = false;
-        });
-      }
-    } catch (e) {
-      setState(() => _isNewsLoading = false);
-    }
+    _page = PageController();
+    _loadAll();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'NEWS HUB',
-          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5),
-        ),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 0,
-      ),
-      body: RefreshIndicator(
-        onRefresh: () => _fetchNews(
-            categoryId:
-                _selectedCategory == 'All' ? null : _selectedCategory),
-        child: SingleChildScrollView(
-          controller: _scrollController,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Banner Slider
-              _buildBannerSlider(),
-              const SizedBox(height: 16),
-              // Categories
-              _buildCategories(),
-              const SizedBox(height: 16),
-              // News List
-              _buildNewsList(),
-            ],
-          ),
-        ),
-      ),
-    );
+  void dispose() {
+    _slideTimer?.cancel();
+    _page.dispose();
+    super.dispose();
   }
 
-  Widget _buildBannerSlider() {
-    return SizedBox(
-      height: 200,
-      child: PageView.builder(
-        itemCount: _slideItems.length,
-        itemBuilder: (context, index) {
-          final item = _slideItems[index];
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              Image.network(
-                item['image']!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
-                  color: Colors.blue.shade200,
-                ),
-              ),
-              Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Colors.black.withOpacity(0.6),
+  Future<void> _loadAll() async {
+    await Future.wait([_loadSlides(), _loadCategories(), _loadNews()]);
+    _startAutoSlide();
+  }
+
+  void _startAutoSlide() {
+    _slideTimer?.cancel();
+    if (_slides.isEmpty) return;
+    _slideTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!mounted || _slides.isEmpty) return;
+      final next = (_currentSlide + 1) % _slides.length;
+      _page.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
+  Future<void> _loadSlides() async {
+    setState(() => _loadingSlides = true);
+    try {
+      final items = await ApiService.getSlides();
+      setState(() {
+        _slides = items;
+        _loadingSlides = false;
+      });
+    } catch (_) {
+      setState(() => _loadingSlides = false);
+    }
+  }
+
+  Future<void> _loadCategories() async {
+    setState(() => _loadingCat = true);
+    try {
+      final items = await ApiService.getCategories();
+      final list = <Map<String, dynamic>>[
+        {"name": "All"},
+        ...items,
+      ];
+      setState(() {
+        _categories = list;
+        _loadingCat = false;
+      });
+    } catch (_) {
+      setState(() => _loadingCat = false);
+    }
+  }
+
+  Future<void> _loadNews() async {
+    setState(() => _loadingNews = true);
+    try {
+      final items = await ApiService.getNews();
+      setState(() {
+        _news = items;
+        _loadingNews = false;
+      });
+    } catch (_) {
+      setState(() => _loadingNews = false);
+    }
+  }
+
+  Widget _slideshow() {
+    if (_loadingSlides) {
+      return const SizedBox(
+        height: 190,
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
+    if (_slides.isEmpty) {
+      return Container(
+        height: 180,
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: Colors.grey.shade200,
+          borderRadius: BorderRadius.circular(AppUI.radius),
+        ),
+        child: const Center(
+          child: Text("No slides", style: TextStyle(color: Colors.grey)),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 190,
+            child: PageView.builder(
+              controller: _page,
+              itemCount: _slides.length,
+              onPageChanged: (i) => setState(() => _currentSlide = i),
+              itemBuilder: (_, i) {
+                final s = _slides[i];
+                final img = (s["image"] ??
+                        s["image_url"] ??
+                        s["thumbnail"] ??
+                        s["photo"] ??
+                        "")
+                    .toString();
+                final title = (s["title"] ?? s["name"] ?? "").toString();
+
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(AppUI.radius),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.network(
+                        img.isNotEmpty
+                            ? img
+                            : "https://picsum.photos/seed/slide$i/900/500",
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) =>
+                            Container(color: Colors.blueGrey.shade200),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.bottomCenter,
+                              end: Alignment.topCenter,
+                              colors: [
+                                Colors.black.withOpacity(0.72),
+                                Colors.transparent
+                              ],
+                            ),
+                          ),
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 16,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(
+              _slides.length,
+              (i) => AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                width: _currentSlide == i ? 18 : 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: _currentSlide == i
+                      ? Theme.of(context).colorScheme.primary
+                      : Colors.grey.shade400,
+                  borderRadius: BorderRadius.circular(99),
                 ),
               ),
-              Positioned(
-                bottom: 16,
-                left: 16,
-                right: 16,
-                child: Text(
-                  item['title']!,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildCategories() {
-    if (_isCategoryLoading) {
-      return const Center(child: CircularProgressIndicator());
+  Widget _categoriesBar() {
+    if (_loadingCat) {
+      return const SizedBox(
+        height: 52,
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
     }
-    final allCategories = [
-      {'id': null, 'name': 'All'},
-      ..._categories
-    ];
+    if (_categories.isEmpty) return const SizedBox(height: 52);
+
+    final cs = Theme.of(context).colorScheme;
+
     return SizedBox(
-      height: 40,
+      height: 60,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: allCategories.length,
-        itemBuilder: (context, index) {
-          final cat = allCategories[index];
-          final isSelected =
-              (_selectedCategory == 'All' && cat['name'] == 'All') ||
-                  _selectedCategory == cat['id']?.toString();
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        itemCount: _categories.length,
+        itemBuilder: (_, i) {
+          final name = (_categories[i]["name"] ?? "Unknown").toString();
+          final selected = name == _selectedCategory;
+
           return Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: const EdgeInsets.only(right: 10),
             child: ChoiceChip(
-              label: Text(cat['name'] ?? ''),
-              selected: isSelected,
-              selectedColor: Colors.blueAccent,
+              label: Text(name),
+              selected: selected,
               labelStyle: TextStyle(
-                color: isSelected ? Colors.white : Colors.black87,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
+                color: selected ? cs.onPrimary : Colors.black87,
               ),
-              onSelected: (_) {
-                setState(() {
-                  _selectedCategory =
-                      cat['name'] == 'All' ? 'All' : cat['id']?.toString();
-                });
-                _fetchNews(
-                    categoryId:
-                        cat['name'] == 'All' ? null : cat['id']?.toString());
-              },
+              selectedColor: cs.primary,
+              backgroundColor: cs.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+                side: BorderSide(color: Colors.grey.shade200),
+              ),
+              onSelected: (_) => setState(() => _selectedCategory = name),
             ),
           );
         },
@@ -208,29 +259,50 @@ class _NewsHomeScreenState extends State {
     );
   }
 
-  Widget _buildNewsList() {
-    if (_isNewsLoading) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(32.0),
-          child: CircularProgressIndicator(),
-        ),
-      );
+  List<Map<String, dynamic>> get _filteredNews {
+    if (_selectedCategory == "All") return _news;
+    return _news.where((n) {
+      final cat = n["category"];
+      final catName = (cat is Map) ? (cat["name"] ?? "").toString() : "";
+      return catName == _selectedCategory;
+    }).toList();
+  }
+
+  Widget _newsList() {
+    if (_loadingNews) {
+      return const Expanded(child: Center(child: CircularProgressIndicator()));
     }
-    if (_newsItems.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(32.0),
-          child: Text('No news available'),
-        ),
-      );
+    final items = _filteredNews;
+    if (items.isEmpty) {
+      return const Expanded(child: Center(child: Text("No news")));
     }
-    return ListView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      itemCount: _newsItems.length,
-      itemBuilder: (context, index) => NewsCard(news: _newsItems[index]),
+
+    return Expanded(
+      child: RefreshIndicator(
+        onRefresh: _loadNews,
+        child: ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+          itemCount: items.length,
+          itemBuilder: (_, i) => NewsCard(news: items[i]),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            const SizedBox(height: 8),
+            _slideshow(),
+            const SizedBox(height: 8),
+            _categoriesBar(),
+            _newsList(),
+          ],
+        ),
+      ),
     );
   }
 }

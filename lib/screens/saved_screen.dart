@@ -1,70 +1,65 @@
 import 'package:flutter/material.dart';
-import '../services/saved_news_manager.dart';
+import '../core/saved_news_manager.dart';
 import '../widgets/news_card.dart';
 
 class SavedScreen extends StatefulWidget {
   const SavedScreen({super.key});
 
   @override
-  State createState() => _SavedScreenState();
+  State<SavedScreen> createState() => _SavedScreenState();
 }
 
-class _SavedScreenState extends State {
-  final SavedNewsManager _manager = SavedNewsManager();
+class _SavedScreenState extends State<SavedScreen> {
+  final _manager = SavedNewsManager();
 
   @override
   void initState() {
     super.initState();
-    _manager.addListener(_onChanged);
+    _manager.addListener(_changed);
+    _manager.ensureLoaded().then((_) => mounted ? setState(() {}) : null);
   }
 
-  void _onChanged() {
+  void _changed() {
     if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    _manager.removeListener(_onChanged);
+    _manager.removeListener(_changed);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final savedNews = _manager.savedNews;
+    final items = _manager.saved;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Saved Articles'),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 0,
+        title: const Text("Saved"),
+        actions: [
+          if (items.isNotEmpty)
+            IconButton(
+              tooltip: "Clear all",
+              onPressed: () async {
+                for (final n in List<Map<String, dynamic>>.from(items)) {
+                  await _manager.toggle(n);
+                }
+              },
+              icon: const Icon(Icons.delete_outline),
+            )
+        ],
       ),
-      body: savedNews.isEmpty
-          ? const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.bookmark_border, size: 64, color: Colors.grey),
-                  SizedBox(height: 16),
-                  Text(
-                    'No saved articles yet',
-                    style: TextStyle(
-                        fontSize: 16,
-                        color: Colors.grey,
-                        fontWeight: FontWeight.w500),
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    'Tap the bookmark icon to save articles',
-                    style: TextStyle(color: Colors.grey),
-                  ),
-                ],
+      body: items.isEmpty
+          ? Center(
+              child: Text(
+                "No saved news yet",
+                style: TextStyle(color: Colors.grey.shade700),
               ),
             )
           : ListView.builder(
               padding: const EdgeInsets.all(16),
-              itemCount: savedNews.length,
-              itemBuilder: (context, index) =>
-                  NewsCard(news: savedNews[index]),
+              itemCount: items.length,
+              itemBuilder: (_, i) => NewsCard(news: items[i]),
             ),
     );
   }
