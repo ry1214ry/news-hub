@@ -1,0 +1,1030 @@
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+import 'dart:async';
+
+void main() {
+  runApp(const NewsApp());
+}
+
+class NewsApp extends StatelessWidget {
+  const NewsApp({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(primarySwatch: Colors.blue),
+      // home: const MainNavigationScreen(),
+      home: const SplashScreen(),
+    );
+  }
+}
+
+// ================= SPLASH SCREEN =================
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> {
+  @override
+  void initState() {
+    super.initState();
+
+    // Modern apps usually wait 3 seconds
+    Timer(const Duration(seconds: 3), () {
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          PageRouteBuilder(
+            pageBuilder: (context, animation, secondaryAnimation) =>
+                const MainNavigationScreen(),
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+              return FadeTransition(opacity: animation, child: child);
+            },
+            transitionDuration: const Duration(milliseconds: 800),
+          ),
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        // 1. Modern Linear Gradient
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF2193b0), // Light Blue
+              Color(0xFF6dd5ed), // Cyan
+            ],
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // 2. Icon with a soft shadow for depth
+            Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.1),
+                    blurRadius: 20,
+                    spreadRadius: 5,
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.newspaper_rounded,
+                size: 120,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 30),
+            // 3. Modern Typography
+            const Text(
+              "NEWS HUB",
+              style: TextStyle(
+                fontSize: 32,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 2.0,
+                color: Colors.white,
+              ),
+            ),
+            const Text(
+              "Stay informed, stay ahead",
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w300,
+                color: Colors.white70,
+              ),
+            ),
+            const SizedBox(height: 50),
+            // 4. Subtle loading indicator
+            const CircularProgressIndicator(
+              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+              strokeWidth: 2,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ================= MAIN NAVIGATION =================
+class MainNavigationScreen extends StatefulWidget {
+  const MainNavigationScreen({super.key});
+
+  @override
+  State<MainNavigationScreen> createState() => _MainNavigationScreenState();
+}
+
+class _MainNavigationScreenState extends State<MainNavigationScreen> {
+  int _selectedIndex = 0;
+
+  static final List<Widget> _pages = [
+    const NewsHomeScreen(),
+    const ExploreScreen(),
+    const SavedScreen(),
+    const ProfileScreen(),
+  ];
+
+  void _onItemTapped(int index) {
+    setState(() => _selectedIndex = index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: _pages,
+      ),
+      bottomNavigationBar: BottomNavigationBar(
+  currentIndex: _selectedIndex,
+  onTap: _onItemTapped,
+
+  type: BottomNavigationBarType.fixed, // important when 4 items
+
+  backgroundColor: Colors.white,
+  selectedItemColor: Colors.blueAccent,
+  unselectedItemColor: Colors.grey,
+
+  selectedFontSize: 12,
+  unselectedFontSize: 11,
+
+  showUnselectedLabels: true,
+
+  items: const [
+    BottomNavigationBarItem(
+      icon: Icon(Icons.home_outlined),
+      activeIcon: Icon(Icons.home),
+      label: 'Home',
+    ),
+    BottomNavigationBarItem(
+      icon: Icon(Icons.explore_outlined),
+      activeIcon: Icon(Icons.explore),
+      label: 'Explore',
+    ),
+    BottomNavigationBarItem(
+      icon: Icon(Icons.bookmark_border),
+      activeIcon: Icon(Icons.bookmark),
+      label: 'Saved',
+    ),
+    BottomNavigationBarItem(
+      icon: Icon(Icons.person_outline),
+      activeIcon: Icon(Icons.person),
+      label: 'Profile',
+    ),
+  ],
+),
+    );
+  }
+}
+
+// ================= NEWS HOME SCREEN =================
+class NewsHomeScreen extends StatefulWidget {
+  const NewsHomeScreen({super.key});
+
+  @override
+  State<NewsHomeScreen> createState() => _NewsHomeScreenState();
+}
+
+class _NewsHomeScreenState extends State<NewsHomeScreen> {
+  List _categories = [];
+  List _newsItems = [];
+  String? _selectedCategory = "All";
+  bool _isCategoryLoading = true;
+  bool _isNewsLoading = true;
+
+  final ScrollController _scrollController = ScrollController();
+
+  // ✅ FIX: Use reliable placeholder images (picsum.photos)
+  final List<Map<String, String>> _slideItems = [
+    {
+      "image":
+          "data:image/jpeg;base64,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",
+      "title": "Technoloy News",
+    },
+    {
+      "image":
+          "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQxgjmzezpwhJVUmCBKza9TmrKg2UqPs9YtXg&s",
+      "title": "Businees news",
+    },
+    {
+      "image":
+          "data:image/jpeg;base64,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",
+      "title": "Science  new",
+    },
+    {
+      "image":
+          "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQGzNdLCKpsuVoRMXP4LqWl5fiOyYl0Y58zDA&s",
+      "title": "Sport  news",
+    },
+    {
+      "image":
+          "data:image/jpeg;base64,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",
+      "title": "Music news",
+    }
+  ];
+
+  int _currentSlide = 0;
+  late PageController _pageController;
+  Timer? _autoSlideTimer; // ✅ FIX: Added auto-slide timer
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController();
+    _startAutoSlide(); // ✅ FIX: Start auto-slide on init
+    fetchCategories();
+  }
+
+  @override
+  void dispose() {
+    _autoSlideTimer?.cancel(); // ✅ FIX: Cancel timer on dispose
+    _scrollController.dispose();
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  // ✅ FIX: Auto-slide every 3 seconds
+  void _startAutoSlide() {
+    _autoSlideTimer = Timer.periodic(const Duration(seconds: 3), (timer) {
+      if (!mounted) return;
+      final nextPage = (_currentSlide + 1) % _slideItems.length;
+      _pageController.animateToPage(
+        nextPage,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
+  Future<void> fetchCategories() async {
+    try {
+      final response =
+          await http.get(Uri.parse("http://127.0.0.1:8000/api/categories"));
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        List categoryList = decoded is List ? decoded : decoded['data'] ?? [];
+        categoryList.insert(0, {"name": "All"});
+        setState(() {
+          _categories = categoryList;
+          _isCategoryLoading = false;
+        });
+        fetchNews();
+      }
+    } catch (e) {
+      setState(() => _isCategoryLoading = false);
+      fetchNews();
+    }
+  }
+
+  Future<void> fetchNews() async {
+    try {
+      final response =
+          await http.get(Uri.parse("http://127.0.0.1:8000/api/news"));
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        setState(() {
+          _newsItems = decoded is List ? decoded : decoded['data'] ?? [];
+          _isNewsLoading = false;
+        });
+      }
+    } catch (e) {
+      setState(() => _isNewsLoading = false);
+    }
+  }
+
+  // ================= SLIDESHOW =================
+  Widget _buildSlideshow() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 180,
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: _slideItems.length,
+              onPageChanged: (index) {
+                if (mounted) setState(() => _currentSlide = index);
+              },
+              itemBuilder: (context, index) {
+                final item = _slideItems[index];
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // ✅ FIX: Use Image.network with proper error/loading builders
+                      Image.network(
+                        item["image"]!,
+                        fit: BoxFit.cover,
+                        loadingBuilder: (context, child, loadingProgress) {
+                          if (loadingProgress == null) return child;
+                          return Container(
+                            color: Colors.grey.shade300,
+                            child: const Center(
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          );
+                        },
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  Colors.blue.shade400,
+                                  Colors.blue.shade800
+                                ],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                            ),
+                            child: Center(
+                              child: Text(
+                                item["title"]!,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      // ✅ Gradient overlay with title text
+                      Positioned(
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 12),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.bottomCenter,
+                              end: Alignment.topCenter,
+                              colors: [
+                                Colors.black.withOpacity(0.65),
+                                Colors.transparent,
+                              ],
+                            ),
+                            borderRadius: const BorderRadius.vertical(
+                                bottom: Radius.circular(16)),
+                          ),
+                          child: Text(
+                            item["title"]!,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+          // ✅ Dot indicators
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(
+              _slideItems.length,
+              (index) => AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                width: _currentSlide == index ? 20 : 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: _currentSlide == index
+                      ? Colors.blue
+                      : Colors.grey.shade400,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ================= CATEGORY SECTION =================
+  Widget _buildCategorySection() {
+    if (_isCategoryLoading) {
+      return const SizedBox(
+        height: 48,
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
+    if (_categories.isEmpty) return const SizedBox(height: 48);
+
+    final screenWidth = MediaQuery.of(context).size.width;
+    final bool isVeryNarrow = screenWidth < 360;
+    final double chipHorizontalPadding = isVeryNarrow ? 12 : 18;
+    final double chipFontSize = isVeryNarrow ? 13 : 14.5;
+    final double containerHeight = isVeryNarrow ? 42 : 48;
+
+    return SizedBox(
+      height: containerHeight + 8,
+      child: Scrollbar(
+        controller: _scrollController,
+        thumbVisibility: true,
+        radius: const Radius.circular(10),
+        thickness: 5,
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          padding: EdgeInsets.symmetric(
+              horizontal: isVeryNarrow ? 12 : 16, vertical: 6),
+          child: Row(
+            children: _categories.map((category) {
+              final String name = category['name'] ?? 'Unknown';
+              final bool isSelected = _selectedCategory == name;
+              return GestureDetector(
+                onTap: () => setState(() => _selectedCategory = name),
+                child: Container(
+                  margin: const EdgeInsets.only(right: 10),
+                  padding: EdgeInsets.symmetric(
+                      horizontal: chipHorizontalPadding, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isSelected ? Colors.blue : Colors.white,
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(
+                      color: Colors.blue,
+                      width: isSelected ? 1.5 : 1,
+                    ),
+                    boxShadow: isSelected
+                        ? [
+                            BoxShadow(
+                              color: Colors.blue.withOpacity(0.25),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            )
+                          ]
+                        : null,
+                  ),
+                  child: Text(
+                    name,
+                    style: TextStyle(
+                      color: isSelected ? Colors.white : Colors.blue[800],
+                      fontSize: chipFontSize,
+                      fontWeight:
+                          isSelected ? FontWeight.w700 : FontWeight.w600,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ================= NEWS LIST =================
+  Widget _buildNewsList() {
+    if (_isNewsLoading) return const Center(child: CircularProgressIndicator());
+
+    final filteredNews = _selectedCategory == "All"
+        ? _newsItems
+        : _newsItems
+            .where((news) => news['category']?['name'] == _selectedCategory)
+            .toList();
+
+    if (filteredNews.isEmpty)
+      return const Center(
+          child: Text("No news available", style: TextStyle(fontSize: 16)));
+
+    return RefreshIndicator(
+      onRefresh: fetchNews,
+      child: ListView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: filteredNews.length,
+        itemBuilder: (context, index) {
+          final news = filteredNews[index];
+          return Card(
+            margin: const EdgeInsets.only(bottom: 16),
+            elevation: 2,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => NewsDetailScreen(news: news)),
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        news['image'] ??
+                            "https://picsum.photos/seed/default/150/150",
+                        width: 100,
+                        height: 100,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          width: 100,
+                          height: 100,
+                          color: Colors.grey.shade200,
+                          child: const Icon(Icons.broken_image,
+                              size: 40, color: Colors.grey),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            news['title'] ?? "No Title",
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16.5,
+                                height: 1.25),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            news['description'] ?? "",
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                color: Colors.grey[700], fontSize: 14),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      // appBar: AppBar(
+      //   title: const Text("News App"),
+      //   elevation: 0,
+      //   centerTitle: true,
+      // ),
+      body: Column(
+        children: [
+          const SizedBox(height: 6),
+          _buildSlideshow(),
+          const SizedBox(height: 10),
+          _buildCategorySection(),
+          Expanded(child: _buildNewsList()),
+        ],
+      ),
+    );
+  }
+}
+
+// ================= DETAIL SCREEN =================
+class NewsDetailScreen extends StatelessWidget {
+  final Map news;
+  const NewsDetailScreen({super.key, required this.news});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text("News Detail")),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.network(
+                news['image'] ?? "https://picsum.photos/seed/detail/600/300",
+                width: double.infinity,
+                height: 220,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                  height: 220,
+                  color: Colors.grey.shade300,
+                  child: const Icon(Icons.image_not_supported,
+                      size: 80, color: Colors.grey),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              news['title'] ?? "No title",
+              style: const TextStyle(
+                  fontSize: 22, fontWeight: FontWeight.bold, height: 1.3),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              news['content'] ?? "No content available.",
+              style: const TextStyle(fontSize: 16, height: 1.5),
+            ),
+            const SizedBox(height: 40),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ================= EXPLORE SCREEN =================
+class ExploreScreen extends StatefulWidget {
+  const ExploreScreen({super.key});
+
+  @override
+  State<ExploreScreen> createState() => _ExploreScreenState();
+}
+
+class _ExploreScreenState extends State<ExploreScreen> {
+  List _news = [];
+  List _filteredNews = [];
+  bool _isLoading = true;
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    fetchNews();
+  }
+
+  Future<void> fetchNews() async {
+    try {
+      final response =
+          await http.get(Uri.parse("http://127.0.0.1:8000/api/news"));
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        final data = decoded is List ? decoded : decoded['data'] ?? [];
+        setState(() {
+          _news = data;
+          _filteredNews = data;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  void _searchNews(String query) {
+    final results = _news.where((news) {
+      final title = news['title']?.toLowerCase() ?? '';
+      return title.contains(query.toLowerCase());
+    }).toList();
+    setState(() {
+      _filteredNews = results;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    return Scaffold(
+      // appBar: AppBar(
+      //   title: const Text("Explore"),
+      //   centerTitle: true,
+      // ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              controller: _searchController,
+              onChanged: _searchNews,
+              decoration: InputDecoration(
+                hintText: "Search news...",
+                prefixIcon: const Icon(Icons.search),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(30),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: _filteredNews.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 0.75,
+              ),
+              itemBuilder: (context, index) {
+                final news = _filteredNews[index];
+                return GestureDetector(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => NewsDetailScreen(news: news),
+                      ),
+                    );
+                  },
+                  child: Card(
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                    elevation: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(16)),
+                          child: Image.network(
+                            news['image'] ??
+                                "https://picsum.photos/seed/${index + 10}/300/150",
+                            height: 120,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Container(
+                              height: 120,
+                              color: Colors.grey.shade200,
+                              child: const Icon(Icons.broken_image,
+                                  size: 40, color: Colors.grey),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Text(
+                            news['title'] ?? "No Title",
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ================= SAVED SCREEN =================
+class SavedScreen extends StatefulWidget {
+  const SavedScreen({super.key});
+
+  @override
+  State<SavedScreen> createState() => _SavedScreenState();
+}
+
+class _SavedScreenState extends State<SavedScreen> {
+  // Temporary dummy saved news
+  final List<Map<String, String>> _savedNews = [
+    {
+      "title": "Flutter 3.0 Released",
+      "description": "Flutter introduces new performance updates."
+    },
+    {
+      "title": "Business Market Update",
+      "description": "Stock market sees major growth today."
+    },
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text("Saved News"),
+        centerTitle: true,
+      ),
+      body: _savedNews.isEmpty
+          ? const Center(
+              child: Text(
+                "No saved news yet.",
+                style: TextStyle(fontSize: 18),
+              ),
+            )
+          : ListView.builder(
+              itemCount: _savedNews.length,
+              itemBuilder: (context, index) {
+                final news = _savedNews[index];
+
+                return Card(
+                  margin: const EdgeInsets.all(10),
+                  child: ListTile(
+                    title: Text(news["title"] ?? ""),
+                    subtitle: Text(news["description"] ?? ""),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete, color: Colors.red),
+                      onPressed: () {
+                        setState(() {
+                          _savedNews.removeAt(index);
+                        });
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
+    );
+  }
+}
+
+// ================= PROFILE SCREEN =================
+
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const String profileImage = "assets/images/profile.jpg"; // ✅ Local static image
+    const String username = "John Doe";
+    const String email = "johndoe@example.com";
+    const int savedNews = 24;
+    const int likedNews = 18;
+
+    return Scaffold(
+      backgroundColor: const Color.fromARGB(255, 179, 165, 165),
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  height: 220,
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Color.fromARGB(255, 115, 174, 189),
+                        Color(0xFF6dd5ed)
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.only(
+                      bottomLeft: Radius.circular(40),
+                      bottomRight: Radius.circular(40),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 150,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black12,
+                          blurRadius: 10,
+                          spreadRadius: 2,
+                        )
+                      ],
+                    ),
+                    child: CircleAvatar(
+                      radius: 60,
+                      backgroundColor: Colors.grey[200],
+                      backgroundImage: const AssetImage(profileImage), // ✅ Local image
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 70),
+            Text(
+              username,
+              style: const TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              email,
+              style: const TextStyle(
+                fontSize: 14,
+                color: Colors.white70,
+              ),
+            ),
+            const SizedBox(height: 25),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 25),
+              child: Card(
+                elevation: 5,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _buildStat("Saved News", savedNews),
+                      _buildStat("Liked News", likedNews),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 30),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 25),
+              child: Column(
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: () {},
+                    icon: const Icon(Icons.settings),
+                    label: const Text("Settings"),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton.icon(
+                    onPressed: () {},
+                    icon: const Icon(Icons.logout),
+                    label: const Text("Logout"),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
+                      backgroundColor:
+                          const Color.fromARGB(255, 211, 192, 192),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 50),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStat(String label, int count) {
+    return Column(
+      children: [
+        Text(
+          "$count",
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: const TextStyle(
+            color: Colors.grey,
+            fontSize: 14,
+          ),
+        ),
+      ],
+    );
+  }
+}
